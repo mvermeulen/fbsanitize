@@ -1,0 +1,74 @@
+{
+  "archive_path": "/path/to/facebook_data.zip",
+  "analysis_timestamp": "2024-01-01T12:00:00",
+  "model_used": "llama3:8b",
+  "total_items_analyzed": 150,
+  "suggestions": [
+    {
+      "content_id": "post_123",
+      "content_type": "post",
+      "risk_category": "personal_info",
+      "severity": "high",
+      "confidence": 0.95,
+      "reasoning": "Contains phone number that could be used to contact or identify the user",
+      "suggested_action": "redact",
+      "snippet": "Call me at 555-1234",
+      "alternative_text": "Call me at [REDACTED]"
+    },
+    {
+      "content_id": "post_456",
+      "content_type": "post",
+      "risk_category": "location_data",
+      "severity": "medium",
+      "confidence": 0.85,
+      "reasoning": "Specific address shared publicly",
+      "suggested_action": "anonymize",
+      "snippet": "123 Main Street",
+      "alternative_text": "a local restaurant"
+    },
+    {
+      "content_id": "msg_789",
+      "content_type": "message",
+      "risk_category": "financial_info",
+      "severity": "high",
+      "confidence": 0.99,
+      "reasoning": "Contains credit card number",
+      "suggested_action": "remove",
+      "snippet": "My card is 1234-5678-9012-3456"
+    }
+  ],
+  "summary": {
+    "total_suggestions": 3,
+    "by_severity": {
+      "high": 2,
+      "medium": 1
+    },
+    "by_category": {
+      "personal_info": 1,
+      "location_data": 1,
+      "financial_info": 1
+    },
+    "by_action": {
+      "redact": 1,
+      "anonymize": 1,
+      "remove": 1
+    },
+    "average_confidence": 0.93
+  },
+  "metadata": {
+    "posts_analyzed": 100,
+    "messages_analyzed": 50,
+    "config": {
+      "model": "llama3:8b",
+      "sensitivity": "medium",
+      "categories": [
+        "personal_info",
+        "controversial_opinions",
+        "outdated_views",
+        "embarrassing_content",
+        "location_data",
+        "financial_info"
+      ]
+    }
+  }
+}

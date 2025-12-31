@@ -1,0 +1,66 @@
+# Facebook Content Sanitizer - Default Configuration
+
+# Ollama settings
+ollama:
+  model: llama3:8b
+  host: http://localhost:11434
+  timeout: 60  # seconds
+  temperature: 0.7
+
+# Analysis settings
+analysis:
+  # Sensitivity level: low, medium, high
+  # - low: Only flag obvious privacy violations
+  # - medium: Flag potentially sensitive content (recommended)
+  # - high: Flag anything that could be remotely sensitive
+  sensitivity: medium
+  
+  # Categories to analyze
+  categories:
+    - personal_info        # SSN, addresses, phone numbers, etc.
+    - controversial_opinions  # Political, religious, sensitive topics
+    - outdated_views       # Content that may not reflect current beliefs
+    - embarrassing_content # Potentially embarrassing posts/comments
+    - location_data        # Excessive location sharing
+    - financial_info       # Bank details, income, etc.
+  
+  # Maximum content items to analyze (0 = unlimited)
+  max_items: 0
+  
+  # Batch size for Ollama requests
+  batch_size: 10
+
+# Sanitization settings
+sanitization:
+  # Always create backup before sanitizing
+  backup_enabled: true
+  backup_dir: backups
+  
+  # Dry run by default (preview without changes)
+  dry_run_default: false
+  
+  # Sanitization methods
+  methods:
+    redact: true      # Replace sensitive text with [REDACTED]
+    remove: true      # Completely remove items
+    anonymize: true   # Replace names/locations with generic terms
+
+# Output settings
+output:
+  # Default output format: json, html, text
+  format: json
+  
+  # Include AI reasoning in reports
+  include_reasoning: true
+  
+  # Verbosity level: quiet, normal, verbose
+  verbosity: normal
+  
+  # Pretty print JSON output
+  pretty_json: true
+
+# Logging
+logging:
+  level: INFO  # DEBUG, INFO, WARNING, ERROR
+  file: fbsanitize.log
+  console: true
