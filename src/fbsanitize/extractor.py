@@ -2,10 +2,13 @@
 
 import json
 import logging
+import re
 import zipfile
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+
+from bs4 import BeautifulSoup
 
 from fbsanitize.models import (
     ContentType,
@@ -66,6 +69,8 @@ class FacebookDataExtractor:
     def parse_posts(self, data_dir: Path) -> List[FacebookPost]:
         """Parse posts from extracted Facebook data.
 
+        Supports both JSON and HTML formats.
+
         Args:
             data_dir: Directory containing extracted Facebook data
 
@@ -74,17 +79,25 @@ class FacebookDataExtractor:
         """
         posts = []
 
-        # Facebook exports typically have posts in posts/your_posts_*.json
+        # Try JSON format first (posts/your_posts_*.json)
         posts_dir = data_dir / "posts"
-        if not posts_dir.exists():
-            logger.warning(f"Posts directory not found: {posts_dir}")
-            return posts
+        if posts_dir.exists():
+            for json_file in posts_dir.glob("your_posts_*.json"):
+                try:
+                    posts.extend(self._parse_posts_file(json_file))
+                except Exception as e:
+                    logger.error(f"Error parsing {json_file}: {e}")
 
-        for json_file in posts_dir.glob("your_posts_*.json"):
-            try:
-                posts.extend(self._parse_posts_file(json_file))
-            except Exception as e:
-                logger.error(f"Error parsing {json_file}: {e}")
+        # Try HTML format (your_facebook_activity/posts/*.html)
+        html_posts_dir = data_dir / "your_facebook_activity" / "posts"
+        if html_posts_dir.exists():
+            for html_file in html_posts_dir.glob("*.html"):
+                # Skip media directories
+                if html_file.is_file():
+                    try:
+                        posts.extend(self._parse_posts_html(html_file))
+                    except Exception as e:
+                        logger.error(f"Error parsing {html_file}: {e}")
 
         logger.info(f"Parsed {len(posts)} posts")
         return posts
@@ -161,6 +174,120 @@ class FacebookDataExtractor:
             attachments=attachments,
             metadata={"raw": item},
         )
+
+    def _parse_posts_html(self, html_file: Path) -> List[FacebookPost]:
+        """Parse posts from HTML file.
+
+        Args:
+            html_file: Path to HTML file containing posts
+
+        Returns:
+            List of FacebookPost objects
+        """
+        posts = []
+
+        try:
+            with open(html_file, "r", encoding="utf-8") as f:
+                html_content = f.read()
+
+            soup = BeautifulSoup(html_content, "lxml")
+
+            # Find all post sections
+            post_sections = soup.find_all("section", class_="_a6-g")
+
+            for section in post_sections:
+                try:
+                    post = self._parse_html_post_section(section)
+                    if post:
+                        posts.append(post)
+                except Exception as e:
+                    logger.debug(f"Error parsing HTML post section: {e}")
+
+        except Exception as e:
+            logger.error(f"Error reading HTML file {html_file}: {e}")
+
+        return posts
+
+    def _parse_html_post_section(self, section) -> Optional[FacebookPost]:
+        """Parse a single post section from HTML.
+
+        Args:
+            section: BeautifulSoup section element
+
+        Returns:
+            FacebookPost object or None
+        """
+        # Extract content from div with class _2pin
+        content_divs = section.find_all("div", class_="_2pin")
+        content_parts = []
+
+        for div in content_divs:
+            text = div.get_text(strip=True)
+            if text and text not in content_parts:
+                content_parts.append(text)
+
+        content = " ".join(content_parts)
+
+        if not content:
+            return None
+
+        # Extract timestamp from footer
+        timestamp = None
+        footer = section.find("footer", class_="_3-94")
+        if footer:
+            time_div = footer.find("div", class_="_a72d")
+            if time_div:
+                time_str = time_div.get_text(strip=True)
+                timestamp = self._parse_html_timestamp(time_str)
+
+        # Generate ID from content hash and timestamp
+        timestamp_val = int(timestamp.timestamp()) if timestamp else 0
+        post_id = f"post_html_{hash(content)}_{timestamp_val}"
+
+        # Extract attachments (image links)
+        attachments = []
+        img_tags = section.find_all("img", class_="_a6_o")
+        for img in img_tags:
+            src = img.get("src", "")
+            if src:
+                attachments.append(src)
+
+        return FacebookPost(
+            id=post_id,
+            timestamp=timestamp,
+            content=content,
+            content_type=ContentType.POST,
+            attachments=attachments,
+            metadata={"source": "html"},
+        )
+
+    def _parse_html_timestamp(self, time_str: str) -> Optional[datetime]:
+        """Parse timestamp from HTML format.
+
+        Args:
+            time_str: Timestamp string like "Feb 09, 2025 4:57:56 am"
+
+        Returns:
+            datetime object or None
+        """
+        try:
+            # Try common Facebook HTML timestamp formats
+            formats = [
+                "%b %d, %Y %I:%M:%S %p",  # Feb 09, 2025 4:57:56 am
+                "%b %d, %Y %I:%M %p",     # Feb 09, 2025 4:57 am
+                "%b %d, %Y",              # Feb 09, 2025
+            ]
+
+            for fmt in formats:
+                try:
+                    return datetime.strptime(time_str, fmt)
+                except ValueError:
+                    continue
+
+        except Exception as e:
+            logger.debug(f"Error parsing timestamp '{time_str}': {e}")
+
+        return None
 
     def parse_messages(self, data_dir: Path) -> List[FacebookMessage]:
         """Parse messages from extracted Facebook data.
